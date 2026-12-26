@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kurova.assist">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_kurova"
+        android:label="KUROVA"
+        android:theme="@style/Theme.Kurova.NoActionBar">
+
+        <!-- Default Digital Assistant Registration -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="KUROVA"
+            android:theme="@style/Theme.Kurova.NoActionBar">
+
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- Voice mode launch -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Voice Interaction Service -->
+        <service
+            android:name=".KurovaVoiceInteractionService"
+            android:exported="false"
+            android:label="KUROVA Voice" />
+
+        <service
+            android:name=".KurovaVoiceInteractionSessionService"
+            android:exported="false"
+            android:label="KUROVA Voice Session">
+            <intent-filter>
+                <action android:name="android.media.action.VOICE_COMMAND" />
+            </intent-filter>
+        </service>
+
+        <!-- Deep link handler -->
+        <activity
+            android:name="com.kurova.assist.DeepLinkActivity"
+            android:exported="true"
+            android:label="KUROVA">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="whatsapp" />
+                <data android:scheme="https" android:host="wa.me" />
+                <data android:scheme="mailto" />
+                <data android:scheme="tel" />
+                <data android:pathPattern=".*" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

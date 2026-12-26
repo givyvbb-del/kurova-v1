@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">KUROVA</string>
+    <string name="title_activity_main">KUROVA</string>
+    <string name="permission_rationale">Voice and camera permissions are needed for KUROVA to assist you</string>
+    <string name="btn_allow">Allow</string>
+    <string name="btn_deny">Deny</string>
+    <string name="voice_mode_active">Voice Mode Active</string>
+    <string name="voice_mode_inactive">Voice Mode Inactive</string>
+</resources>

@@ -1,0 +1,750 @@
+/* KUROVA V0.15 - PWA Main Entry Point */
+/* Mobile-First, Apple/Linear/SpaceX Dark & Light themes */
+
+/* Global variables */
+let currentTheme = 'dark'; // or 'light'
+let voiceRecognition = null;
+let isListening = false;
+
+/* Theme system */
+function initTheme() {
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const savedTheme = localStorage.getItem('kurova-theme');
+  if (savedTheme) {
+    currentTheme = savedTheme;
+  } else if (prefersDark) {
+    currentTheme = 'dark';
+  } else {
+    currentTheme = 'light';
+  }
+  applyTheme();
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', currentTheme);
+  localStorage.setItem('kurova-theme', currentTheme);
+  
+  // Update icon
+  const themeIcon = document.getElementById('theme-icon');
+  if (currentTheme === 'dark') {
+    themeIcon.src = 'icons/moon.svg';
+  } else {
+    themeIcon.src = 'icons/sun.svg';
+  }
+}
+
+function toggleTheme() {
+  currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  applyTheme();
+}
+
+/* Voice Mode */
+function initVoiceMode() {
+  const voiceBtn = document.getElementById('voice-btn');
+  const voiceOrb = document.getElementById('voice-orb');
+  const voiceStatus = document.getElementById('voice-status');
+  const interruptBtn = document.getElementById('interrupt-btn');
+  
+  // Check for Web Speech API support
+  if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+    const Recognizer = 'webkitSpeechRecognition' in window ? webkitSpeechRecognition : SpeechRecognition;
+    voiceRecognition = new Recognizer();
+    voiceRecognition.lang = 'en-US';
+    voiceRecognition.continuous = false;
+    voiceRecognition.interimResults = false;
+    
+    voiceRecognition.onstart = () => {
+      isListening = true;
+      voiceStatus.textContent = 'Listening...';
+      voiceOrb.style.animation = 'pulse 1s infinite';
+    };
+    
+    voiceRecognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      voiceStatus.textContent = `Heard: ${transcript}`;
+      processVoiceCommand(transcript);
+      stopVoiceListening();
+    };
+    
+    voiceRecognition.onerror = (event) => {
+      voiceStatus.textContent = `Error: ${event.error}`;
+      stopVoiceListening();
+    };
+    
+    voiceRecognition.onend = () => {
+      if (isListening) {
+        voiceOrb.style.animation = '';
+        voiceStatus.textContent = 'Listening ended';
+      }
+    };
+  }
+  
+  voiceBtn.addEventListener('click', () => {
+    if (!voiceRecognition) return;
+    if (isListening) {
+      stopVoiceListening();
+    } else {
+      try {
+        voiceRecognition.start();
+      } catch (e) {
+        voiceStatus.textContent = 'Permission denied for microphone';
+      }
+    }
+  });
+  
+  interruptBtn.addEventListener('click', () => {
+    stopVoiceListening();
+    voiceStatus.textContent = 'Interrupted';
+  });
+  
+  function stopVoiceListening() {
+    if (voiceRecognition && isListening) {
+      voiceRecognition.stop();
+      isListening = false;
+      voiceOrb.style.animation = '';
+      voiceStatus.textContent = 'Ready';
+    }
+  }
+}
+
+/* Vision - Camera/Gallery picker */
+function initVision() {
+  const visionBtn = document.getElementById('vision-btn');
+  const visionModal = document.getElementById('vision-modal');
+  const closeVision = document.getElementById('close-vision');
+  const uploadForm = document.getElementById('upload-form');
+  const compressedCanvas = document.getElementById('compressed-canvas');
+  
+  visionBtn.addEventListener('click', () => {
+    visionModal.classList.add('active');
+  });
+  
+  closeVision.addEventListener('click', () => {
+    visionModal.classList.remove('active');
+  });
+  
+  uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const fileInput = document.getElementById('image-upload');
+    const promptInput = document.getElementById('vision-prompt');
+    const resultArea = document.getElementById('vision-result');
+    
+    const file = fileInput.files[0];
+    if (!file) return;
+    
+    // Client-side compression via canvas
+    const img = new Image();
+    const reader = new FileReader();
+    
+    reader.onload = async (e) => {
+      img.src = e.target.result;
+      
+      img.onload = () => {
+        const maxWidth = 800;
+        const maxHeight = 800;
+        let width = img.width;
+        let height = img.height;
+        
+        if (width > maxWidth || height > maxHeight) {
+          const ratio = Math.min(maxWidth / width, maxHeight / height);
+          width *= ratio;
+          height *= ratio;
+        }
+        
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        
+        const compressedData = canvas.toDataURL('image/jpeg', 0.7);
+        const compressedBase64 = compressedData.replace(/^data:image\/jpeg;base64,/, '');
+        
+        // Send to API
+        const prompt = promptInput.value || 'Describe this image';
+        const resultDiv = document.createElement('div');
+        resultDiv.className = 'message vision-result';
+        resultDiv.innerHTML = `<strong>Analyzing...</strong><br><img src="${compressedData}" style="max-width:100%; border-radius:4px;">`;
+        resultArea.appendChild(resultDiv);
+        
+        try {
+          const response = await fetch('/api/v1/vision', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Kurova-Pin': localStorage.getItem('kurova-pin') || '',
+            },
+            body: JSON.stringify({
+              image: `data:image/jpeg;base64,${compressedBase64}`,
+              prompt,
+            }),
+          });
+          
+          const data = await response.json();
+          resultDiv.innerHTML = `<strong>Vision Result:</strong><br>${data.reply || 'No analysis available'}`;
+        } catch (err) {
+          resultDiv.innerHTML = `<strong>Error:</strong> ${err.message}`;
+        }
+      };
+    };
+    
+    reader.readAsDataURL(file);
+  });
+  
+  // Allow drop
+  const dropZone = document.getElementById('drop-zone');
+  dropZone.addEventListener('click', () => fileInput.click());
+}
+
+const canvas = document.createElement('canvas');
+
+/* Multi-Agent Chat */
+function initChat() {
+  const chatForm = document.getElementById('chat-form');
+  const messageInput = document.getElementById('message-input');
+  const chatMessages = document.getElementById('chat-messages');
+  const quickChips = document.getElementById('quick-chips');
+  
+  // Quick chip handlers
+  const quickChipsData = [
+    { label: 'State of TM Legacy', action: 'state-of-legacy' },
+    { label: 'Draft Outreach', action: 'draft-outreach' },
+    { label: 'Run Skill', action: 'run-skill' },
+    { label: 'Camera Vision', action: 'camera-vision' },
+  ];
+  
+  quickChipsData.forEach(chip => {
+    const div = document.createElement('div');
+    div.className = 'quick-chip';
+    div.textContent = chip.label;
+    div.addEventListener('click', () => handleQuickChip(chip.action));
+    quickChips.appendChild(div);
+  });
+  
+  chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = messageInput.value.trim();
+    if (!text) return;
+    
+    // Display user message
+    const userMsg = document.createElement('div');
+    userMsg.className = 'message user-message';
+    userMsg.textContent = text;
+    chatMessages.appendChild(userMsg);
+    messageInput.value = '';
+    
+    // Scroll to bottom
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    
+    // Process through API
+    try {
+      const response = await fetch('/api/v1/agents/run', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Kurova-Pin': localStorage.getItem('kurova-pin') || '',
+        },
+        body: JSON.stringify({
+          message: text,
+          requested_agent: 'auto',
+          context: {
+            memories: JSON.parse(localStorage.getItem('kurova-memories') || '[]'),
+            crm_summary: localStorage.getItem('kurova-crm-summary') || '',
+            active_skill: localStorage.getItem('kurova-active-skill') || null,
+          },
+        }),
+      });
+      
+      const data = await response.json();
+      
+      // Display assistant response
+      const assistantMsg = document.createElement('div');
+      assistantMsg.className = 'message assistant-message';
+      
+      let html = `<strong>${data.agent_used || 'core'}</strong> `;
+      if (data.provider_used) {
+        html += `<span class="provider-badge">${data.provider_used}</span> `;
+      }
+      html += `<span class="reply-content">${escapeHtml(data.reply || '')}</span>`;
+      
+      if (data.reasoning_steps && data.reasoning_steps.length > 0) {
+        html += `<details class="reasoning-steps"><summary>Reasoning (${data.reasoning_steps.length} steps)</summary>`;
+        data.reasoning_steps.forEach(step => {
+          html += `<li>${step}</li>`;
+        });
+        html += `</details>`;
+      }
+      
+      if (data.suggested_actions && data.suggested_actions.length > 0) {
+        html += `<div class="suggested-actions">';
+        data.suggested_actions.forEach(action => {
+          html += `<span class="suggested-action">${action}</span>`;
+        });
+        html += `</div>`;
+      }
+      
+      assistantMsg.innerHTML = html;
+      chatMessages.appendChild(assistantMsg);
+    } catch (err) {
+      const errMsg = document.createElement('div');
+      errMsg.className = 'message assistant-message';
+      errMsg.textContent = `Error: ${err.message}`;
+      chatMessages.appendChild(errMsg);
+    }
+    
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  });
+}
+
+function handleQuickChip(action) {
+  let text = '';
+  switch (action) {
+    case 'state-of-legacy':
+      text = 'Generate a State of TM Legacy executive audit report';
+      break;
+    case 'draft-outreach':
+      text = 'Draft outreach message for a new lead';
+      break;
+    case 'run-skill':
+      text = 'Run the Lead Research Brief skill';
+      break;
+    case 'camera-vision':
+      text = 'Open camera vision';
+      break;
+  }
+  if (text) {
+    document.getElementById('message-input').value = text;
+    document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+/* CRM Module */
+function initCRM() {
+  const leadsList = document.getElementById('leads-list');
+  const leadForm = document.getElementById('lead-form');
+  const addLeadBtn = document.getElementById('add-lead-btn');
+  const closeCrn = document.getElementById('close-crm');
+  
+  // Load leads from localStorage
+  function loadLeads() {
+    const leads = JSON.parse(localStorage.getItem('kurova-leads') || '[]');
+    leadsList.innerHTML = '';
+    
+    leads.forEach((lead, index) => {
+      const div = document.createElement('div');
+      div.className = 'lead-item';
+      div.innerHTML = `
+        <span><strong>${lead.name}</strong> - ${lead.handle}</span>
+        <span>Stage: ${lead.stage}</span>
+        <button class="detail-btn" data-index="${index}">Details</button>
+      `;
+      leadsList.appendChild(div);
+    });
+  }
+  
+  addLeadBtn.addEventListener('click', () => {
+    document.getElementById('crm-modal').classList.add('active');
+  });
+  
+  closeCrn.addEventListener('click', () => {
+    document.getElementById('crm-modal').classList.remove('active');
+  });
+  
+  leadForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('lead-name').value;
+    const handle = document.getElementById('lead-handle').value;
+    const business = document.getElementById('lead-business').value;
+    
+    const newLead = {
+      id: Date.now(),
+      name,
+      handle,
+      business,
+      stage: 'New',
+      followUpDate: new Date().toISOString(),
+      notes: '',
+    };
+    
+    const leads = JSON.parse(localStorage.getItem('kurova-leads') || '[]');
+    leads.push(newLead);
+    localStorage.setItem('kurova-leads', JSON.stringify(leads));
+    
+    loadLeads();
+    document.getElementById('crm-modal').classList.remove('active');
+    document.getElementById('lead-form').reset();
+  });
+  
+  // Handle detail button
+  leadsList.addEventListener('click', (e) => {
+    if (e.target.classList.contains('detail-btn')) {
+      const index = parseInt(e.target.dataset.index);
+      const leads = JSON.parse(localStorage.getItem('kurova-leads') || '[]');
+      const lead = leads[index];
+      
+      // Show approval sheet
+      showApprovalSheet(lead);
+    }
+  });
+}
+
+function showApprovalSheet(lead) {
+  const modal = document.getElementById('approval-modal');
+  const draftText = document.getElementById('draft-text');
+  const auditLog = document.getElementById('audit-log');
+  
+  // Generate draft using API
+  fetch('/api/v1/outreach/draft', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Kurova-Pin': localStorage.getItem('kurova-pin') || '',
+    },
+    body: JSON.stringify({
+      lead: {
+        name: lead.name,
+        handle: lead.handle,
+        business: lead.business,
+      },
+      memoryContext: lead.notes,
+      tone: 'short friendly',
+    }),
+  })
+    .then(res => res.json())
+    .then(data => {
+      draftText.value = data.draft || 'No draft generated';
+      modal.classList.add('active');
+    });
+  
+  // Approve & Launch
+  const approveBtn = document.getElementById('approve-btn');
+  approveBtn.onclick = () => {
+    const approvedText = draftText.value;
+    
+    // Record in audit log
+    const timestamp = new Date().toISOString();
+    const entry = `${timestamp} | Approved outreach for ${lead.name} | Launched via ${document.getElementById('launch-method').value}`;
+    
+    let logEntries = JSON.parse(localStorage.getItem('kurova-audit-log') || '[]');
+    logEntries.push(entry);
+    localStorage.setItem('kurova-audit-log', JSON.stringify(logEntries));
+    
+    // Update lead stage
+    lead.stage = 'Contacted';
+    localStorage.setItem('kurova-leads', JSON.stringify(JSON.parse(localStorage.getItem('kurova-leads') || '[]')));
+    
+    // Launch the appropriate app
+    const method = document.getElementById('launch-method').value;
+    launchApp(method, approvedText, lead);
+    
+    modal.classList.remove('active');
+    updateCRMList();
+  };
+  
+  // Cancel
+  const cancelBtn = document.getElementById('cancel-btn');
+  cancelBtn.onclick = () => modal.classList.remove('active');
+}
+
+function launchApp(method, text, lead) {
+  switch (method) {
+    case 'whatsapp':
+      const phone = lead.handle.replace(/[^\d+]/g, '');
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+      break;
+    case 'email':
+      const email = lead.handle.includes('@') ? lead.handle : '';
+      window.open(`mailto:${email}?subject=TM Legacy Outreach&body=${encodeURIComponent(text)}`, '_blank');
+      break;
+    case 'copy':
+      navigator.clipboard.writeText(text);
+      alert('Copied to clipboard!');
+      break;
+  }
+}
+
+/* Studio & Skill Forge */
+function initStudio() {
+  // Skill Forge - manage reusable skills
+  const skillForgeForm = document.getElementById('skill-forge-form');
+  const skillsList = document.getElementById('skills-list');
+  
+  function loadSkills() {
+    const skills = JSON.parse(localStorage.getItem('kurova-skills') || '[]');
+    skillsList.innerHTML = '';
+    
+    skills.forEach((skill, index) => {
+      const div = document.createElement('div');
+      div.className = 'skill-item';
+      div.innerHTML = `
+        <span>${skill.name}</span>
+        <button class="run-skill-btn" data-index="${index}">Run</button>
+        <button class="delete-skill-btn" data-index="${index}">Delete</button>
+      `;
+      skillsList.appendChild(div);
+    });
+  }
+  
+  skillForgeForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('skill-name').value;
+    const prompt = document.getElementById('skill-prompt').value;
+    
+    const skills = JSON.parse(localStorage.getItem('kurova-skills') || '[]');
+    skills.push({ name, prompt, created: new Date().toISOString() });
+    localStorage.setItem('kurova-skills', JSON.stringify(skills));
+    
+    loadSkills();
+    document.getElementById('skill-forge-form').reset();
+  });
+  
+  // Run skill button
+  skillsList.addEventListener('click', (e) => {
+    if (e.target.classList.contains('run-skill-btn')) {
+      const index = parseInt(e.target.dataset.index);
+      const skills = JSON.parse(localStorage.getItem('kurova-skills') || '[]');
+      const skill = skills[index];
+      
+      // Send to API to run the skill
+      fetch('/api/v1/agents/run', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Kurova-Pin': localStorage.getItem('kurova-pin') || '',
+        },
+        body: JSON.stringify({
+          message: skill.prompt,
+          requested_agent: 'auto',
+          context: {
+            memories: JSON.parse(localStorage.getItem('kurova-memories') || '[]'),
+            crm_summary: localStorage.getItem('kurova-crm-summary') || '',
+            active_skill: skill.name,
+          },
+        }),
+      })
+        .then(res => res.json())
+        .then(data => {
+          // Display result in chat area or appropriate location
+          alert(`Skill "${skill.name}" executed. Reply: ${data.reply || 'No response'}`);
+        });
+    }
+    
+    if (e.target.classList.contains('delete-skill-btn')) {
+      const index = parseInt(e.target.dataset.index);
+      const skills = JSON.parse(localStorage.getItem('kurova-skills') || '[]');
+      skills.splice(index, 1);
+      localStorage.setItem('kurova-skills', JSON.stringify(skills));
+      loadSkills();
+    }
+  });
+  
+  // Pre-load 3 TM Legacy starter skills
+  const starterSkills = [
+    { name: 'Lead Research Brief', prompt: 'Research the company {company_name} and provide a 3-bullet summary of their recent developments, key personnel, and business model. Format as markdown.' },
+    { name: 'Website Audit Pitch', prompt: 'Analyze the website {website_url} for SEO, UX, and performance issues. Provide 5 actionable improvements with priority levels. Format as markdown.' },
+    { name: 'Follow-Up Polisher', prompt: 'Polish this follow-up message: {original_message}. Make it shorter, more professional, and add a clear call-to-action. Keep under 150 words. Format as markdown.' },
+  ];
+  
+  let existingSkills = JSON.parse(localStorage.getItem('kurova-skills') || '[]');
+  let needsInit = existingSkills.length === 0;
+  
+  if (needsInit) {
+    starterSkills.forEach(skill => {
+      existingSkills.push(skill);
+    });
+    localStorage.setItem('kurova-skills', JSON.stringify(existingSkills));
+    loadSkills();
+  }
+}
+
+function initPDFExport() {
+  // A4 print styles
+  const printStyle = document.createElement('style');
+  printStyle.textContent = `
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none; }
+      .page-break { page-break-after: always; }
+    }
+  `;
+  document.head.appendChild(printStyle);
+}
+
+/* Guardian Module */
+function initGuardian() {
+  const setPinForm = document.getElementById('set-pin-form');
+  const auditLogView = document.getElementById('audit-log-view');
+  const exportBtn = document.getElementById('export-btn');
+  const importBtn = document.getElementById('import-btn');
+  const importFile = document.getElementById('import-file');
+  const emergencyLock = document.getElementById('emergency-lock');
+  const toggleThemeBtn = document.getElementById('toggle-theme');
+  
+  // Set PIN
+  setPinForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const pin = document.getElementById('pin').value;
+    localStorage.setItem('kurova-pin', pin);
+    alert('PIN set successfully');
+    setPinForm.reset();
+  });
+  
+  // Export JSON
+  exportBtn.addEventListener('click', () => {
+    const data = {
+      version: '0.15.0',
+      exported: new Date().toISOString(),
+      leads: JSON.parse(localStorage.getItem('kurova-leads') || '[]'),
+      memories: JSON.parse(localStorage.getItem('kurova-memories') || '[]'),
+      skills: JSON.parse(localStorage.getItem('kurova-skills') || '[]'),
+      auditLog: JSON.parse(localStorage.getItem('kurova-audit-log') || '[]'),
+      settings: {
+        theme: localStorage.getItem('kurova-theme') || 'dark',
+        pin: localStorage.getItem('kurova-pin') || '',
+      },
+    };
+    
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kurova-backup-${new Date().toISOString()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+  
+  // Import JSON
+  importBtn.addEventListener('click', () => {
+    importFile.click();
+  });
+  
+  importFile.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        
+        // Merge data (be careful with existing data)
+        if (data.leads) localStorage.setItem('kurova-leads', JSON.stringify(data.leads));
+        if (data.memories) localStorage.setItem('kurova-memories', JSON.stringify(data.memories));
+        if (data.skills) localStorage.setItem('kurova-skills', JSON.stringify(data.skills));
+        if (data.auditLog) localStorage.setItem('kurova-audit-log', JSON.stringify(data.auditLog));
+        if (data.settings) {
+          if (data.settings.theme) localStorage.setItem('kurova-theme', data.settings.theme);
+          if (data.settings.pin) localStorage.setItem('kurova-pin', data.settings.pin);
+        }
+        
+        // Refresh UI
+        initTheme();
+        loadLeads();
+        loadSkills();
+        alert('Import successful');
+      } catch (err) {
+        alert(`Import failed: ${err.message}`);
+      }
+    };
+    reader.readAsText(file);
+  });
+  
+  // Emergency Lock/Wipe
+  emergencyLock.addEventListener('click', () => {
+    if (confirm('This will wipe all local data and reset the PIN. Are you sure?')) {
+      localStorage.removeItem('kurova-leads');
+      localStorage.removeItem('kurova-memories');
+      localStorage.removeItem('kurova-skills');
+      localStorage.removeItem('kurova-audit-log');
+      localStorage.removeItem('kurova-pin');
+      localStorage.removeItem('kurova-theme');
+      alert('Data wiped. System reset.');
+      location.reload();
+    }
+  });
+  
+  // Initial load
+  initTheme();
+  loadLeads();
+}
+
+/* Bottom Navigation */
+function initNav() {
+  const navItems = document.querySelectorAll('.nav-item');
+  const viewContainers = document.querySelectorAll('.view-container');
+  
+  navItems.forEach(item => {
+    item.addEventListener('click', () => {
+      const view = item.dataset.view;
+      
+      // Update nav state
+      navItems.forEach(i => i.classList.remove('active'));
+      item.classList.add('active');
+      
+      // Show appropriate view
+      viewContainers.forEach(container => {
+        container.classList.toggle('active', container.id === `${view}-view`);
+      });
+    });
+  });
+  
+  // Default to Core view
+  document.querySelector('.nav-item[data-view="core"]').click();
+}
+
+/* Floating Voice Orb */
+function initVoiceOrb() {
+  const voiceOrb = document.getElementById('voice-orb');
+  const voiceBtn = document.getElementById('voice-btn');
+  
+  voiceOrb.addEventListener('click', () => {
+    voiceBtn.click();
+  });
+  
+  // Add pulse animation keyframe if not exists
+  if (!document.getElementById('orb-animation')) {
+    const style = document.createElement('style');
+    style.id = 'orb-animation';
+    style.textContent = `
+      @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(100, 181, 255, 0.7); }
+        70% { box-shadow: 0 0 15px 5px rgba(100, 181, 255, 0.5); }
+        100% { box-shadow: 0 0 0 0 rgba(100, 181, 255, 0); }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+}
+
+/* URL mode=voice handler */
+function initModeHandler() {
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('mode') === 'voice') {
+    // Auto-trigger voice mode after a short delay
+    setTimeout(() => {
+      const voiceBtn = document.getElementById('voice-btn');
+      if (voiceBtn && voiceRecognition && !isListening) {
+        voiceBtn.click();
+      }
+    }, 500);
+  }
+}
+
+/* Initialize everything on DOMContentLoaded */
+document.addEventListener('DOMContentLoaded', () => {
+  initTheme();
+  initVoiceMode();
+  initVision();
+  initChat();
+  initCRM();
+  initStudio();
+  initGuardian();
+  initNav();
+  initVoiceOrb();
+  initModeHandler();
+});

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640">
+  <rect width="360" height="640" fill="#0a0a0f"/>
+  <circle cx="180" cy="100" r="80" fill="#64b5ff"/>
+  <text x="180" y="130" text-anchor="middle" font-family="Inter, sans-serif" font-size="32" fill="#ffffff">KUROVA</text>
+  <text x="180" y="200" text-anchor="middle" font-family="Inter, sans-serif" font-size="16" fill="#888">Mobile Dark Mode</text>
+  <path d="M180 280 L180 320 M150 300 L210 300 M170 340 L190 340" stroke="#64b5ff" stroke-width="2"/>
+</svg>

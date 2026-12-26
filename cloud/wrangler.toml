@@ -1,0 +1,11 @@
+# KUROVA V0.15 - Cloudflare Worker Configuration
+# Secrets (GEMINI_API_KEY, NVIDIA_API_KEY, OPENROUTER_API_KEY, KUROVA_PIN)
+# must be configured via `npx wrangler secret put <KEY>` or the Cloudflare dashboard.
+
+name = "kurova"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"

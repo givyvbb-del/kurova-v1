@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voiceInteractions xmlns:android="http://schemas.android.com/apk/res/android">
+    <voiceInteraction android:name="KurovaVoiceInteractionService"
+        android:label="KUROVA Voice">
+        <voiceInteractionSessionService android:name="com.kurova.assist.KurovaVoiceInteractionSessionService" />
+    </voiceInteraction>
+</voiceInteractions>
